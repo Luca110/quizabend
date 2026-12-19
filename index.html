@@ -129,7 +129,7 @@
   <!-- Schritt 1: Name wählen -->
   <section id="step-name">
     <h1>Quizabend<br><span>Fragen einreichen</span></h1>
-    <p class="lead">Wähl deinen Namen und reich für jede der 4 Kategorien mindestens eine Frage ein, gern auch mehrere. Niemand sieht deine Fragen vor dem Quizabend, auch der Gastgeber nicht.</p>
+    <p class="lead">Wähl deinen Namen und reich für jede der 5 Kategorien mindestens eine Frage ein, gern auch mehrere. Niemand sieht deine Fragen vor dem Quizabend, auch der Gastgeber nicht.</p>
     <div id="names" class="names" aria-live="polite"></div>
     <p id="status-line" class="status-line"></p>
     <p id="name-error" class="error hidden"></p>
@@ -212,6 +212,16 @@ const CATEGORIES = [
     qLabel: "Die Frage",
     qPlaceholder: "Was war Maries erster Ferienjob?",
     aLabel: "Die Antwort",
+    image: "optional"
+  },
+  {
+    id: "wer_von_uns",
+    title: "Wer von uns …?",
+    hint: "Ein Fakt über dich (oder jemanden aus der Gruppe), den die anderen garantiert nicht kennen. Gern mehrere!",
+    qLabel: "Wer von uns …",
+    qPlaceholder: "Wer von uns hatte als Kind einen Hamster namens Kevin?",
+    aLabel: "Wer ist es?",
+    aNames: true,
     image: "optional"
   }
 ];
