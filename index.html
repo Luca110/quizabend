@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quizabend – Fragen einreichen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0a1640;
+    --bg2: #10215c;
+    --card: #142a72;
+    --line: #2a4296;
+    --gold: #f6c744;
+    --gold-dim: #b8922a;
+    --text: #eef2ff;
+    --muted: #a9b6e3;
+    --ok: #4ade80;
+    --err: #ff7a7a;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -200px, #1d3590 0%, var(--bg) 60%) fixed, var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    min-height: 100vh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 120px; }
+  h1, h2, h3 { font-family: "Bricolage Grotesque", Inter, sans-serif; margin: 0; }
+  h1 { font-size: clamp(30px, 8vw, 42px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+  h1 span { color: var(--gold); }
+  .lead { color: var(--muted); margin: 10px 0 26px; }
+  .demo { background: #3b2a00; color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 18px; }
+
+  /* Namensauswahl */
+  .names { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .name-btn {
+    font: 600 16px Inter, sans-serif; color: var(--text);
+    background: var(--card); border: 2px solid var(--line); border-radius: 14px;
+    padding: 16px 12px; text-align: left; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    transition: border-color .15s, transform .1s;
+  }
+  .name-btn:hover:not(:disabled) { border-color: var(--gold); }
+  .name-btn:active:not(:disabled) { transform: scale(.98); }
+  .name-btn:disabled { opacity: .55; cursor: default; }
+  .name-btn .tick { color: var(--ok); font-size: 14px; white-space: nowrap; }
+  .name-btn .open { color: var(--muted); font-size: 13px; font-weight: 500; }
+  .status-line { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+  /* Formular */
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; }
+  .back { background: none; border: none; color: var(--muted); font: 500 15px Inter; cursor: pointer; padding: 6px 0; }
+  .who { font-weight: 600; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; margin-bottom: 16px; position: relative;
+  }
+  .card.complete { border-color: var(--gold-dim); }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card h2 { font-size: 22px; font-weight: 700; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--bg2); color: var(--muted); white-space: nowrap; }
+  .card.complete .badge { background: var(--gold); color: #1a1300; }
+  .hint { color: var(--muted); font-size: 14px; margin: 6px 0 14px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  textarea, input[type=text] {
+    width: 100%; font: 16px Inter, sans-serif; color: var(--text);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  textarea:focus, input[type=text]:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: transparent; }
+  .img-zone { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .img-btn {
+    font: 600 14px Inter; color: var(--text); background: var(--bg2); border: 1px dashed var(--muted);
+    border-radius: 10px; padding: 12px 14px; cursor: pointer;
+  }
+  .img-preview { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-top: 10px; }
+  .img-remove { background: none; border: none; color: var(--err); font: 500 14px Inter; cursor: pointer; }
+  .req { color: var(--gold); }
+
+  /* Regler */
+  .slider-row { display: flex; align-items: center; gap: 12px; }
+  input[type=range] { flex: 1; accent-color: var(--gold); height: 28px; }
+  .slider-val { min-width: 104px; text-align: right; font-weight: 600; color: var(--gold); font-size: 15px; }
+  .slider-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Absenden */
+  .submit-bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(to top, var(--bg) 70%, transparent);
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+  .submit-inner { max-width: 640px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  .progress { color: var(--muted); font-size: 14px; flex: 1; }
+  .btn-primary {
+    font: 700 16px "Bricolage Grotesque", Inter; color: #1a1300; background: var(--gold);
+    border: none; border-radius: 12px; padding: 14px 22px; cursor: pointer;
+  }
+  .btn-primary:disabled { opacity: .4; cursor: default; }
+  .error { color: var(--err); font-size: 14px; margin-top: 10px; }
+
+  .done-screen { text-align: center; padding-top: 40px; }
+  .done-screen .big { font-size: 64px; }
+  .done-screen p { color: var(--muted); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="demo-banner" class="demo hidden">Demo-Modus: Supabase ist noch nicht eingetragen, alles wird nur lokal in diesem Browser gespeichert.</div>
+
+  <!-- Schritt 1: Name wählen -->
+  <section id="step-name">
+    <h1>Quizabend<br><span>Fragen einreichen</span></h1>
+    <p class="lead">Wähl deinen Namen und reich für jede der 5 Kategorien eine Frage ein. Niemand sieht deine Fragen vor dem Quizabend, auch der Gastgeber nicht.</p>
+    <div id="names" class="names" aria-live="polite"></div>
+    <p id="status-line" class="status-line"></p>
+    <p id="name-error" class="error hidden"></p>
+  </section>
+
+  <!-- Schritt 2: Fragen -->
+  <section id="step-form" class="hidden">
+    <div class="topbar">
+      <button class="back" id="back-btn" type="button">← Anderer Name</button>
+      <span class="who" id="who"></span>
+    </div>
+    <div id="cards"></div>
+  </section>
+
+  <!-- Schritt 3: Fertig -->
+  <section id="step-done" class="done-screen hidden">
+    <div class="big">🎉</div>
+    <h1>Danke, <span id="done-name"></span>!</h1>
+    <p>Deine 5 Fragen sind eingereicht. Am Quizabend kannst du bei deinen eigenen Fragen natürlich nicht mitraten.</p>
+  </section>
+</main>
+
+<div class="submit-bar hidden" id="submit-bar">
+  <div class="submit-inner">
+    <div class="progress" id="progress"></div>
+    <button class="btn-primary" id="submit-btn" type="button" disabled>Einreichen</button>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// KONFIGURATION – nach dem Supabase-Setup hier eintragen
+// (Project Settings → API: "Project URL" und "anon"/"publishable" key)
+// =====================================================================
+const CONFIG = {
+  SUPABASE_URL: "https://txxuhmnzeopwmvnoelix.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_olS_Ur47o1EgsqYW26pb1g_yFho60NA"
+};
+
+// Im Demo-Modus (ohne Supabase) werden diese Namen angezeigt.
+// Im echten Betrieb kommen die Namen aus der Tabelle "players".
+const DEMO_NAMES = ["Luca", "Sarah", "Isi", "Marie", "Laura", "Christian", "Anni"];
+
+const CATEGORIES = [
+  {
+    id: "wer_wars",
+    title: "Wer war's?",
+    hint: "Erzähl eine Geschichte oder Anekdote aus der Gruppe. Die anderen müssen raten, wer das war.",
+    qLabel: "Die Geschichte",
+    qPlaceholder: "Wer ist 2019 im Urlaub nachts in den Pool gefallen und hat behauptet, er wollte nur schwimmen?",
+    aLabel: "Wer war's?",
+    aNames: true,
+    image: "optional"
+  },
+  {
+    id: "nachricht",
+    title: "Wer hat's geschickt?",
+    hint: "Eine Nachricht aus einem Chat: abtippen oder als Screenshot hochladen. Schneide den Namen weg!",
+    qLabel: "Die Nachricht (oder Screenshot unten)",
+    qPlaceholder: "„Bin in 5 Minuten da“ (gesendet 2 Stunden vor Ankunft)",
+    aLabel: "Wer hat sie geschickt?",
+    aNames: true,
+    image: "optional",
+    textOrImage: true
+  },
+  {
+    id: "preis",
+    title: "Der Preis ist heiß",
+    hint: "Eine Schätzfrage mit Bild: Was hat das gekostet? Wie viele …? Wie weit …? Wer am nächsten dran ist, gewinnt.",
+    qLabel: "Die Schätzfrage",
+    qPlaceholder: "Wie viel hat diese Flasche Wein auf der Hochzeit gekostet?",
+    aLabel: "Die richtige Zahl (mit Einheit)",
+    aPlaceholder: "z. B. 34 €",
+    image: "required"
+  },
+  {
+    id: "kindheit",
+    title: "Kindheitsfotos",
+    hint: "Lade ein Kinderfoto von dir oder von jemandem aus der Gruppe hoch.",
+    qLabel: "Frage (darfst du so lassen)",
+    qDefault: "Wer ist das?",
+    aLabel: "Wer ist es?",
+    aNames: true,
+    image: "required"
+  },
+  {
+    id: "kennst_du",
+    title: "Wie gut kennst du …?",
+    hint: "Eine Frage über jemanden aus der Gruppe: Lieblingsessen, Macken, größte Angst, erster Job …",
+    qLabel: "Die Frage",
+    qPlaceholder: "Was war Maries erster Ferienjob?",
+    aLabel: "Die Antwort",
+    image: "optional"
+  }
+];
+
+const DIFFICULTY_LABELS = {
+  1: "Geschenkt", 2: "Sehr leicht", 3: "Leicht", 4: "Machbar", 5: "Mittel",
+  6: "Etwas kniffliger", 7: "Knifflig", 8: "Schwer", 9: "Sehr schwer", 10: "Unmöglich"
+};
+
+// ---------------------------------------------------------------------
+const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
+let sb = null;
+if (!DEMO) {
+  sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+}
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, children = []) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  for (const c of children) n.append(c);
+  return n;
+};
+
+// --- kleiner Speicher-Helfer (kann in privaten Tabs fehlschlagen) ---
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+
+// --- Daten-Schicht --------------------------------------------------
+const api = {
+  async status() {
+    if (DEMO) {
+      const done = store.get("demo-done") || {};
+      return DEMO_NAMES.map(n => ({ name: n, done: !!done[n] }));
+    }
+    const { data, error } = await sb.rpc("submission_status");
+    if (error) throw error;
+    return data;
+  },
+  async uploadImage(blob) {
+    if (DEMO) return "demo/" + Math.random().toString(36).slice(2) + ".jpg";
+    const path = crypto.randomUUID() + ".jpg";
+    const { error } = await sb.storage.from("quiz-images")
+      .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+    if (error) throw error;
+    return path;
+  },
+  async submit(rows) {
+    if (DEMO) {
+      await new Promise(r => setTimeout(r, 500));
+      const done = store.get("demo-done") || {};
+      done[rows[0].submitter] = true;
+      store.set("demo-done", done);
+      console.log("Demo – würde einreichen:", rows);
+      return;
+    }
+    // ein einziges Insert mit 5 Zeilen → alles oder nichts
+    const { error } = await sb.from("submissions").insert(rows);
+    if (error) throw error;
+  }
+};
+
+// --- Bild verkleinern (Handyfotos sind riesig) -----------------------
+async function compressImage(file, maxSide = 1600, quality = 0.85) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Bild konnte nicht gelesen werden"));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale);
+    const h = Math.round(img.naturalHeight * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", quality);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+const dataUrlToBlob = async (d) => (await fetch(d)).blob();
+
+// --- Zustand ---------------------------------------------------------
+let currentName = null;
+let entries = {};      // categoryId -> { question, answer, difficulty, image }
+let allNames = [];
+
+const draftKey = () => "quiz-draft-" + currentName;
+function saveDraft() {
+  if (!store.set(draftKey(), entries)) {
+    // Bilder sprengen evtl. das Speicherlimit → ohne Bilder speichern
+    const light = {};
+    for (const [k, v] of Object.entries(entries)) light[k] = { ...v, image: null };
+    store.set(draftKey(), light);
+  }
+}
+
+function isComplete(cat, e) {
+  const hasQ = e.question.trim().length > 0;
+  const hasA = e.answer.trim().length > 0;
+  const hasImg = !!e.image;
+  if (!hasA) return false;
+  if (cat.image === "required" && !hasImg) return false;
+  if (cat.textOrImage) return hasQ || hasImg;
+  return hasQ;
+}
+
+// --- Schritt 1: Namen -------------------------------------------------
+async function loadNames() {
+  const box = $("names");
+  box.replaceChildren(el("p", { className: "status-line", textContent: "Lade …" }));
+  $("name-error").classList.add("hidden");
+  try {
+    allNames = await api.status();
+  } catch (err) {
+    box.replaceChildren();
+    $("name-error").textContent = "Konnte die Namen nicht laden: " + (err.message || err);
+    $("name-error").classList.remove("hidden");
+    return;
+  }
+  box.replaceChildren();
+  for (const p of allNames) {
+    const btn = el("button", { className: "name-btn", type: "button", disabled: p.done });
+    btn.append(el("span", { textContent: p.name }));
+    btn.append(p.done
+      ? el("span", { className: "tick", textContent: "✓ fertig" })
+      : el("span", { className: "open", textContent: "offen" }));
+    if (!p.done) btn.addEventListener("click", () => openForm(p.name));
+    box.append(btn);
+  }
+  const doneCount = allNames.filter(p => p.done).length;
+  $("status-line").textContent = `${doneCount} von ${allNames.length} haben schon eingereicht.`;
+}
+
+// --- Schritt 2: Formular ----------------------------------------------
+function openForm(name) {
+  currentName = name;
+  const draft = store.get(draftKey()) || {};
+  entries = {};
+  for (const c of CATEGORIES) {
+    const d = draft[c.id] || {};
+    entries[c.id] = {
+      question: d.question ?? c.qDefault ?? "",
+      answer: d.answer ?? "",
+      difficulty: d.difficulty ?? 5,
+      image: d.image ?? null
+    };
+  }
+  $("who").textContent = name;
+  renderCards();
+  show("form");
+  window.scrollTo(0, 0);
+}
+
+function renderCards() {
+  const wrap = $("cards");
+  wrap.replaceChildren();
+
+  // Namensliste für Antwortvorschläge
+  const dl = el("datalist", { id: "name-list" });
+  for (const p of allNames) dl.append(el("option", { value: p.name }));
+  wrap.append(dl);
+
+  CATEGORIES.forEach((cat, idx) => {
+    const e = entries[cat.id];
+    const card = el("div", { className: "card" });
+    const badge = el("span", { className: "badge" });
+
+    const head = el("div", { className: "card-head" }, [
+      el("h2", { textContent: `${idx + 1}. ${cat.title}` }), badge
+    ]);
+    card.append(head, el("p", { className: "hint", textContent: cat.hint }));
+
+    // Frage
+    const qId = "q-" + cat.id;
+    card.append(el("label", { htmlFor: qId, textContent: cat.qLabel }));
+    const q = el("textarea", { id: qId, value: e.question, placeholder: cat.qPlaceholder || "" });
+    q.addEventListener("input", () => { e.question = q.value; update(); });
+    card.append(q);
+
+    // Bild
+    const imgLabel = el("label", {});
+    imgLabel.append("Bild ");
+    imgLabel.append(cat.image === "required"
+      ? el("span", { className: "req", textContent: "(Pflicht)" })
+      : "(optional)");
+    card.append(imgLabel);
+    const fileInput = el("input", { type: "file", accept: "image/*", className: "hidden" });
+    const imgBtn = el("button", { type: "button", className: "img-btn" });
+    const imgRemove = el("button", { type: "button", className: "img-remove", textContent: "Entfernen" });
+    const preview = el("img", { className: "img-preview", alt: "Vorschau" });
+    const imgStatus = el("span", { className: "hint" });
+    const zone = el("div", { className: "img-zone" }, [imgBtn, imgRemove, imgStatus]);
+    card.append(zone, fileInput, preview);
+
+    const refreshImg = () => {
+      imgBtn.textContent = e.image ? "Anderes Bild" : "📷 Bild wählen";
+      imgRemove.classList.toggle("hidden", !e.image);
+      preview.classList.toggle("hidden", !e.image);
+      if (e.image) preview.src = e.image; else preview.removeAttribute("src");
+    };
+    imgBtn.addEventListener("click", () => fileInput.click());
+    imgRemove.addEventListener("click", () => { e.image = null; refreshImg(); update(); });
+    fileInput.addEventListener("change", async () => {
+      const f = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!f) return;
+      imgStatus.textContent = "Wird verarbeitet …";
+      try {
+        e.image = await compressImage(f);
+        imgStatus.textContent = "";
+      } catch (err) {
+        imgStatus.textContent = "Das Bild ging nicht, probier ein anderes.";
+      }
+      refreshImg(); update();
+    });
+    refreshImg();
+
+    // Antwort
+    const aId = "a-" + cat.id;
+    card.append(el("label", { htmlFor: aId, textContent: cat.aLabel }));
+    const a = el("input", { id: aId, type: "text", value: e.answer, placeholder: cat.aPlaceholder || "", autocomplete: "off" });
+    if (cat.aNames) a.setAttribute("list", "name-list");
+    a.addEventListener("input", () => { e.answer = a.value; update(); });
+    card.append(a);
+
+    // Schwierigkeit
+    const sId = "s-" + cat.id;
+    card.append(el("label", { htmlFor: sId, textContent: "Wie schwer ist das für die anderen?" }));
+    const s = el("input", { id: sId, type: "range", min: 1, max: 10, step: 1, value: e.difficulty });
+    const sVal = el("span", { className: "slider-val" });
+    const setVal = () => { sVal.textContent = DIFFICULTY_LABELS[e.difficulty]; };
+    s.addEventListener("input", () => { e.difficulty = Number(s.value); setVal(); update(); });
+    setVal();
+    card.append(el("div", { className: "slider-row" }, [s, sVal]));
+    card.append(el("div", { className: "slider-scale" }, [
+      el("span", { textContent: "geschenkt" }), el("span", { textContent: "unmöglich" })
+    ]));
+
+    card._update = () => {
+      const ok = isComplete(cat, e);
+      card.classList.toggle("complete", ok);
+      badge.textContent = ok ? "✓ fertig" : "offen";
+    };
+    card._update();
+    wrap.append(card);
+  });
+  update(false);
+}
+
+function update(persist = true) {
+  document.querySelectorAll("#cards .card").forEach(c => c._update && c._update());
+  const n = CATEGORIES.filter(c => isComplete(c, entries[c.id])).length;
+  $("progress").textContent = `${n} von ${CATEGORIES.length} Fragen fertig`;
+  $("submit-btn").disabled = n < CATEGORIES.length;
+  if (persist) saveDraft();
+}
+
+async function submitAll() {
+  const btn = $("submit-btn");
+  const prog = $("progress");
+  btn.disabled = true;
+  let errBox = document.querySelector("#cards + .error");
+  if (errBox) errBox.remove();
+  try {
+    const rows = [];
+    for (const cat of CATEGORIES) {
+      const e = entries[cat.id];
+      let image_path = null;
+      if (e.image) {
+        prog.textContent = `Lade Bild für „${cat.title}“ hoch …`;
+        image_path = await api.uploadImage(await dataUrlToBlob(e.image));
+      }
+      rows.push({
+        submitter: currentName,
+        category: cat.id,
+        question: e.question.trim(),
+        answer: e.answer.trim(),
+        image_path,
+        difficulty: e.difficulty
+      });
+    }
+    prog.textContent = "Reiche ein …";
+    await api.submit(rows);
+    store.del(draftKey());
+    $("done-name").textContent = currentName;
+    show("done");
+    window.scrollTo(0, 0);
+  } catch (err) {
+    const msg = (err && err.code === "23505")
+      ? "Für diesen Namen wurde schon eingereicht."
+      : "Hat nicht geklappt: " + (err.message || err) + ". Deine Eingaben sind gespeichert, versuch es gleich nochmal.";
+    $("cards").after(el("p", { className: "error", textContent: msg }));
+    update(false);
+  }
+}
+
+function show(step) {
+  $("step-name").classList.toggle("hidden", step !== "name");
+  $("step-form").classList.toggle("hidden", step !== "form");
+  $("step-done").classList.toggle("hidden", step !== "done");
+  $("submit-bar").classList.toggle("hidden", step !== "form");
+}
+
+$("back-btn").addEventListener("click", () => { show("name"); loadNames(); });
+$("submit-btn").addEventListener("click", () => {
+  if (confirm("Alles einreichen? Danach kannst du nichts mehr ändern.")) submitAll();
+});
+
+if (DEMO) $("demo-banner").classList.remove("hidden");
+show("name");
+loadNames();
+</script>
+</body>
+</html>
