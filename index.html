@@ -109,6 +109,16 @@
   .done-screen { text-align: center; padding-top: 40px; }
   .done-screen .big { font-size: 64px; }
   .done-screen p { color: var(--muted); }
+  .entry { border-top: 1px dashed var(--line); padding-top: 14px; margin-top: 16px; }
+  .entry:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+  .entry-head { display: flex; justify-content: space-between; align-items: center; }
+  .entry-num { font-weight: 700; color: var(--gold); font-size: 14px; }
+  .entry-remove { background: none; border: none; color: var(--err); font: 500 14px Inter; cursor: pointer; padding: 4px 0; }
+  .add-btn {
+    width: 100%; margin-top: 16px; font: 600 15px Inter; color: var(--gold);
+    background: transparent; border: 1px dashed var(--gold-dim); border-radius: 10px; padding: 12px; cursor: pointer;
+  }
+  .add-btn:disabled { opacity: .4; cursor: default; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -119,7 +129,7 @@
   <!-- Schritt 1: Name wählen -->
   <section id="step-name">
     <h1>Quizabend<br><span>Fragen einreichen</span></h1>
-    <p class="lead">Wähl deinen Namen und reich für jede der 5 Kategorien eine Frage ein. Niemand sieht deine Fragen vor dem Quizabend, auch der Gastgeber nicht.</p>
+    <p class="lead">Wähl deinen Namen und reich für jede der 4 Kategorien mindestens eine Frage ein, gern auch mehrere. Niemand sieht deine Fragen vor dem Quizabend, auch der Gastgeber nicht.</p>
     <div id="names" class="names" aria-live="polite"></div>
     <p id="status-line" class="status-line"></p>
     <p id="name-error" class="error hidden"></p>
@@ -138,7 +148,7 @@
   <section id="step-done" class="done-screen hidden">
     <div class="big">🎉</div>
     <h1>Danke, <span id="done-name"></span>!</h1>
-    <p>Deine 5 Fragen sind eingereicht. Am Quizabend kannst du bei deinen eigenen Fragen natürlich nicht mitraten.</p>
+    <p>Deine Fragen sind eingereicht. Am Quizabend kannst du bei deinen eigenen Fragen natürlich nicht mitraten.</p>
   </section>
 </main>
 
@@ -151,8 +161,7 @@
 
 <script>
 // =====================================================================
-// KONFIGURATION – nach dem Supabase-Setup hier eintragen
-// (Project Settings → API: "Project URL" und "anon"/"publishable" key)
+// KONFIGURATION
 // =====================================================================
 const CONFIG = {
   SUPABASE_URL: "https://txxuhmnzeopwmvnoelix.supabase.co",
@@ -160,14 +169,15 @@ const CONFIG = {
 };
 
 // Im Demo-Modus (ohne Supabase) werden diese Namen angezeigt.
-// Im echten Betrieb kommen die Namen aus der Tabelle "players".
 const DEMO_NAMES = ["Luca", "Sarah", "Isi", "Marie", "Laura", "Christian", "Anni"];
+
+const MAX_PER_CATEGORY = 5;
 
 const CATEGORIES = [
   {
     id: "wer_wars",
     title: "Wer war's?",
-    hint: "Erzähl eine Geschichte oder Anekdote aus der Gruppe. Die anderen müssen raten, wer das war.",
+    hint: "Erzähl eine Geschichte oder Anekdote aus der Gruppe. Die anderen müssen raten, wer das war. Gern mehrere!",
     qLabel: "Die Geschichte",
     qPlaceholder: "Wer ist 2019 im Urlaub nachts in den Pool gefallen und hat behauptet, er wollte nur schwimmen?",
     aLabel: "Wer war's?",
@@ -177,7 +187,7 @@ const CATEGORIES = [
   {
     id: "nachricht",
     title: "Wer hat's geschickt?",
-    hint: "Eine Nachricht aus einem Chat: abtippen oder als Screenshot hochladen. Schneide den Namen weg!",
+    hint: "Eine Nachricht aus einem Chat: abtippen oder als Screenshot hochladen. Schneide den Namen weg! Gern mehrere.",
     qLabel: "Die Nachricht (oder Screenshot unten)",
     qPlaceholder: "„Bin in 5 Minuten da“ (gesendet 2 Stunden vor Ankunft)",
     aLabel: "Wer hat sie geschickt?",
@@ -186,19 +196,9 @@ const CATEGORIES = [
     textOrImage: true
   },
   {
-    id: "preis",
-    title: "Der Preis ist heiß",
-    hint: "Eine Schätzfrage mit Bild: Was hat das gekostet? Wie viele …? Wie weit …? Wer am nächsten dran ist, gewinnt.",
-    qLabel: "Die Schätzfrage",
-    qPlaceholder: "Wie viel hat diese Flasche Wein auf der Hochzeit gekostet?",
-    aLabel: "Die richtige Zahl (mit Einheit)",
-    aPlaceholder: "z. B. 34 €",
-    image: "required"
-  },
-  {
     id: "kindheit",
     title: "Kindheitsfotos",
-    hint: "Lade ein Kinderfoto von dir oder von jemandem aus der Gruppe hoch.",
+    hint: "Lade Kinderfotos hoch, gern mehrere von dir und auch von anderen aus der Gruppe. Nicht alle kommen dran, deshalb kann am Ende niemand abzählen, wer noch übrig ist.",
     qLabel: "Frage (darfst du so lassen)",
     qDefault: "Wer ist das?",
     aLabel: "Wer ist es?",
@@ -208,7 +208,7 @@ const CATEGORIES = [
   {
     id: "kennst_du",
     title: "Wie gut kennst du …?",
-    hint: "Eine Frage über jemanden aus der Gruppe: Lieblingsessen, Macken, größte Angst, erster Job …",
+    hint: "Fragen über jemanden aus der Gruppe: Lieblingsessen, Macken, größte Angst, erster Job … Gern mehrere!",
     qLabel: "Die Frage",
     qPlaceholder: "Was war Maries erster Ferienjob?",
     aLabel: "Die Antwort",
@@ -224,9 +224,7 @@ const DIFFICULTY_LABELS = {
 // ---------------------------------------------------------------------
 const DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 let sb = null;
-if (!DEMO) {
-  sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-}
+if (!DEMO) sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, children = []) => {
@@ -236,7 +234,6 @@ const el = (tag, props = {}, children = []) => {
   return n;
 };
 
-// --- kleiner Speicher-Helfer (kann in privaten Tabs fehlschlagen) ---
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -262,22 +259,23 @@ const api = {
     if (error) throw error;
     return path;
   },
-  async submit(rows) {
+  async submit(name, rows) {
     if (DEMO) {
       await new Promise(r => setTimeout(r, 500));
       const done = store.get("demo-done") || {};
-      done[rows[0].submitter] = true;
+      done[name] = true;
       store.set("demo-done", done);
       console.log("Demo – würde einreichen:", rows);
       return;
     }
-    // ein einziges Insert mit 5 Zeilen → alles oder nichts
-    const { error } = await sb.from("submissions").insert(rows);
+    // Datenbankfunktion: prüft Name, Kategorien und "schon eingereicht",
+    // und speichert alle Einträge in einer Transaktion (alles oder nichts).
+    const { error } = await sb.rpc("submit_entries", { p_submitter: name, p_entries: rows });
     if (error) throw error;
   }
 };
 
-// --- Bild verkleinern (Handyfotos sind riesig) -----------------------
+// --- Bild verkleinern ------------------------------------------------
 async function compressImage(file, maxSide = 1600, quality = 0.85) {
   const url = URL.createObjectURL(file);
   try {
@@ -302,18 +300,23 @@ const dataUrlToBlob = async (d) => (await fetch(d)).blob();
 
 // --- Zustand ---------------------------------------------------------
 let currentName = null;
-let entries = {};      // categoryId -> { question, answer, difficulty, image }
+let entries = {};      // categoryId -> [ { question, answer, difficulty, image } ]
 let allNames = [];
 
-const draftKey = () => "quiz-draft-" + currentName;
+const newEntry = (cat) => ({ question: cat.qDefault || "", answer: "", difficulty: 5, image: null });
+const draftKey = () => "quiz-draft-v2-" + currentName;
+
 function saveDraft() {
   if (!store.set(draftKey(), entries)) {
     // Bilder sprengen evtl. das Speicherlimit → ohne Bilder speichern
     const light = {};
-    for (const [k, v] of Object.entries(entries)) light[k] = { ...v, image: null };
+    for (const [k, list] of Object.entries(entries)) light[k] = list.map(e => ({ ...e, image: null }));
     store.set(draftKey(), light);
   }
 }
+
+const isEmpty = (cat, e) =>
+  !e.answer.trim() && !e.image && (!e.question.trim() || e.question === (cat.qDefault || ""));
 
 function isComplete(cat, e) {
   const hasQ = e.question.trim().length > 0;
@@ -323,6 +326,14 @@ function isComplete(cat, e) {
   if (cat.image === "required" && !hasImg) return false;
   if (cat.textOrImage) return hasQ || hasImg;
   return hasQ;
+}
+
+// Kategorie ist ok, wenn mindestens 1 Eintrag fertig ist und es keine halb ausgefüllten gibt
+function categoryState(cat) {
+  const list = entries[cat.id];
+  const done = list.filter(e => isComplete(cat, e)).length;
+  const half = list.filter(e => !isComplete(cat, e) && !isEmpty(cat, e)).length;
+  return { done, half, ok: done >= 1 && half === 0 };
 }
 
 // --- Schritt 1: Namen -------------------------------------------------
@@ -358,13 +369,10 @@ function openForm(name) {
   const draft = store.get(draftKey()) || {};
   entries = {};
   for (const c of CATEGORIES) {
-    const d = draft[c.id] || {};
-    entries[c.id] = {
-      question: d.question ?? c.qDefault ?? "",
-      answer: d.answer ?? "",
-      difficulty: d.difficulty ?? 5,
-      image: d.image ?? null
-    };
+    const d = Array.isArray(draft[c.id]) ? draft[c.id] : [];
+    entries[c.id] = d.length
+      ? d.map(x => ({ ...newEntry(c), ...x }))
+      : [newEntry(c)];
   }
   $("who").textContent = name;
   renderCards();
@@ -375,104 +383,144 @@ function openForm(name) {
 function renderCards() {
   const wrap = $("cards");
   wrap.replaceChildren();
-
-  // Namensliste für Antwortvorschläge
   const dl = el("datalist", { id: "name-list" });
   for (const p of allNames) dl.append(el("option", { value: p.name }));
   wrap.append(dl);
-
-  CATEGORIES.forEach((cat, idx) => {
-    const e = entries[cat.id];
-    const card = el("div", { className: "card" });
-    const badge = el("span", { className: "badge" });
-
-    const head = el("div", { className: "card-head" }, [
-      el("h2", { textContent: `${idx + 1}. ${cat.title}` }), badge
-    ]);
-    card.append(head, el("p", { className: "hint", textContent: cat.hint }));
-
-    // Frage
-    const qId = "q-" + cat.id;
-    card.append(el("label", { htmlFor: qId, textContent: cat.qLabel }));
-    const q = el("textarea", { id: qId, value: e.question, placeholder: cat.qPlaceholder || "" });
-    q.addEventListener("input", () => { e.question = q.value; update(); });
-    card.append(q);
-
-    // Bild
-    const imgLabel = el("label", {});
-    imgLabel.append("Bild ");
-    imgLabel.append(cat.image === "required"
-      ? el("span", { className: "req", textContent: "(Pflicht)" })
-      : "(optional)");
-    card.append(imgLabel);
-    const fileInput = el("input", { type: "file", accept: "image/*", className: "hidden" });
-    const imgBtn = el("button", { type: "button", className: "img-btn" });
-    const imgRemove = el("button", { type: "button", className: "img-remove", textContent: "Entfernen" });
-    const preview = el("img", { className: "img-preview", alt: "Vorschau" });
-    const imgStatus = el("span", { className: "hint" });
-    const zone = el("div", { className: "img-zone" }, [imgBtn, imgRemove, imgStatus]);
-    card.append(zone, fileInput, preview);
-
-    const refreshImg = () => {
-      imgBtn.textContent = e.image ? "Anderes Bild" : "📷 Bild wählen";
-      imgRemove.classList.toggle("hidden", !e.image);
-      preview.classList.toggle("hidden", !e.image);
-      if (e.image) preview.src = e.image; else preview.removeAttribute("src");
-    };
-    imgBtn.addEventListener("click", () => fileInput.click());
-    imgRemove.addEventListener("click", () => { e.image = null; refreshImg(); update(); });
-    fileInput.addEventListener("change", async () => {
-      const f = fileInput.files && fileInput.files[0];
-      fileInput.value = "";
-      if (!f) return;
-      imgStatus.textContent = "Wird verarbeitet …";
-      try {
-        e.image = await compressImage(f);
-        imgStatus.textContent = "";
-      } catch (err) {
-        imgStatus.textContent = "Das Bild ging nicht, probier ein anderes.";
-      }
-      refreshImg(); update();
-    });
-    refreshImg();
-
-    // Antwort
-    const aId = "a-" + cat.id;
-    card.append(el("label", { htmlFor: aId, textContent: cat.aLabel }));
-    const a = el("input", { id: aId, type: "text", value: e.answer, placeholder: cat.aPlaceholder || "", autocomplete: "off" });
-    if (cat.aNames) a.setAttribute("list", "name-list");
-    a.addEventListener("input", () => { e.answer = a.value; update(); });
-    card.append(a);
-
-    // Schwierigkeit
-    const sId = "s-" + cat.id;
-    card.append(el("label", { htmlFor: sId, textContent: "Wie schwer ist das für die anderen?" }));
-    const s = el("input", { id: sId, type: "range", min: 1, max: 10, step: 1, value: e.difficulty });
-    const sVal = el("span", { className: "slider-val" });
-    const setVal = () => { sVal.textContent = DIFFICULTY_LABELS[e.difficulty]; };
-    s.addEventListener("input", () => { e.difficulty = Number(s.value); setVal(); update(); });
-    setVal();
-    card.append(el("div", { className: "slider-row" }, [s, sVal]));
-    card.append(el("div", { className: "slider-scale" }, [
-      el("span", { textContent: "geschenkt" }), el("span", { textContent: "unmöglich" })
-    ]));
-
-    card._update = () => {
-      const ok = isComplete(cat, e);
-      card.classList.toggle("complete", ok);
-      badge.textContent = ok ? "✓ fertig" : "offen";
-    };
-    card._update();
-    wrap.append(card);
-  });
+  CATEGORIES.forEach((cat, idx) => wrap.append(renderCategory(cat, idx)));
   update(false);
+}
+
+function renderCategory(cat, idx) {
+  const card = el("div", { className: "card" });
+  card.dataset.cat = cat.id;
+  const badge = el("span", { className: "badge" });
+  card.append(
+    el("div", { className: "card-head" }, [el("h2", { textContent: `${idx + 1}. ${cat.title}` }), badge]),
+    el("p", { className: "hint", textContent: cat.hint })
+  );
+
+  const list = entries[cat.id];
+  const box = el("div");
+  list.forEach((e, i) => box.append(renderEntry(cat, e, i, list.length)));
+  card.append(box);
+
+  const add = el("button", { type: "button", className: "add-btn" });
+  add.textContent = list.length >= MAX_PER_CATEGORY
+    ? `Maximal ${MAX_PER_CATEGORY} pro Kategorie`
+    : "+ Noch eine hinzufügen";
+  add.disabled = list.length >= MAX_PER_CATEGORY;
+  add.addEventListener("click", () => {
+    list.push(newEntry(cat));
+    rerenderCategory(cat, idx);
+    saveDraft();
+    const cards = document.querySelectorAll(`.card[data-cat="${cat.id}"] .entry`);
+    const last = cards[cards.length - 1];
+    if (last) last.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  card.append(add);
+
+  card._update = () => {
+    const st = categoryState(cat);
+    card.classList.toggle("complete", st.ok);
+    badge.textContent = st.ok ? `✓ ${st.done} fertig` : (st.half ? "unvollständig" : "offen");
+  };
+  return card;
+}
+
+function rerenderCategory(cat, idx) {
+  const old = document.querySelector(`.card[data-cat="${cat.id}"]`);
+  const fresh = renderCategory(cat, idx);
+  old.replaceWith(fresh);
+  update(false);
+}
+
+function renderEntry(cat, e, i, total) {
+  const wrap = el("div", { className: "entry" });
+  const uid = `${cat.id}-${i}`;
+
+  if (total > 1) {
+    const rm = el("button", { type: "button", className: "entry-remove", textContent: "Entfernen" });
+    rm.addEventListener("click", () => {
+      if (!isEmpty(cat, e) && !confirm("Diesen Eintrag löschen?")) return;
+      entries[cat.id].splice(i, 1);
+      rerenderCategory(cat, CATEGORIES.indexOf(cat));
+      saveDraft();
+    });
+    wrap.append(el("div", { className: "entry-head" }, [
+      el("span", { className: "entry-num", textContent: `#${i + 1}` }), rm
+    ]));
+  }
+
+  // Frage
+  wrap.append(el("label", { htmlFor: "q-" + uid, textContent: cat.qLabel }));
+  const q = el("textarea", { id: "q-" + uid, value: e.question, placeholder: cat.qPlaceholder || "" });
+  q.addEventListener("input", () => { e.question = q.value; update(); });
+  wrap.append(q);
+
+  // Bild
+  const imgLabel = el("label", {});
+  imgLabel.append("Bild ");
+  imgLabel.append(cat.image === "required"
+    ? el("span", { className: "req", textContent: "(Pflicht)" })
+    : "(optional)");
+  wrap.append(imgLabel);
+  const fileInput = el("input", { type: "file", accept: "image/*", className: "hidden" });
+  const imgBtn = el("button", { type: "button", className: "img-btn" });
+  const imgRemove = el("button", { type: "button", className: "img-remove", textContent: "Bild entfernen" });
+  const preview = el("img", { className: "img-preview", alt: "Vorschau" });
+  const imgStatus = el("span", { className: "hint" });
+  wrap.append(el("div", { className: "img-zone" }, [imgBtn, imgRemove, imgStatus]), fileInput, preview);
+
+  const refreshImg = () => {
+    imgBtn.textContent = e.image ? "Anderes Bild" : "📷 Bild wählen";
+    imgRemove.classList.toggle("hidden", !e.image);
+    preview.classList.toggle("hidden", !e.image);
+    if (e.image) preview.src = e.image; else preview.removeAttribute("src");
+  };
+  imgBtn.addEventListener("click", () => fileInput.click());
+  imgRemove.addEventListener("click", () => { e.image = null; refreshImg(); update(); });
+  fileInput.addEventListener("change", async () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!f) return;
+    imgStatus.textContent = "Wird verarbeitet …";
+    try {
+      e.image = await compressImage(f);
+      imgStatus.textContent = "";
+    } catch {
+      imgStatus.textContent = "Das Bild ging nicht, probier ein anderes.";
+    }
+    refreshImg(); update();
+  });
+  refreshImg();
+
+  // Antwort
+  wrap.append(el("label", { htmlFor: "a-" + uid, textContent: cat.aLabel }));
+  const a = el("input", { id: "a-" + uid, type: "text", value: e.answer, placeholder: cat.aPlaceholder || "", autocomplete: "off" });
+  if (cat.aNames) a.setAttribute("list", "name-list");
+  a.addEventListener("input", () => { e.answer = a.value; update(); });
+  wrap.append(a);
+
+  // Schwierigkeit
+  wrap.append(el("label", { htmlFor: "s-" + uid, textContent: "Wie schwer ist das für die anderen?" }));
+  const s = el("input", { id: "s-" + uid, type: "range", min: 1, max: 10, step: 1, value: e.difficulty });
+  const sVal = el("span", { className: "slider-val" });
+  const setVal = () => { sVal.textContent = DIFFICULTY_LABELS[e.difficulty]; };
+  s.addEventListener("input", () => { e.difficulty = Number(s.value); setVal(); update(); });
+  setVal();
+  wrap.append(el("div", { className: "slider-row" }, [s, sVal]));
+  wrap.append(el("div", { className: "slider-scale" }, [
+    el("span", { textContent: "geschenkt" }), el("span", { textContent: "unmöglich" })
+  ]));
+  return wrap;
 }
 
 function update(persist = true) {
   document.querySelectorAll("#cards .card").forEach(c => c._update && c._update());
-  const n = CATEGORIES.filter(c => isComplete(c, entries[c.id])).length;
-  $("progress").textContent = `${n} von ${CATEGORIES.length} Fragen fertig`;
-  $("submit-btn").disabled = n < CATEGORIES.length;
+  const okCats = CATEGORIES.filter(c => categoryState(c).ok).length;
+  const total = CATEGORIES.reduce((n, c) => n + categoryState(c).done, 0);
+  $("progress").textContent = `${okCats} von ${CATEGORIES.length} Kategorien · ${total} Fragen`;
+  $("submit-btn").disabled = okCats < CATEGORIES.length;
   if (persist) saveDraft();
 }
 
@@ -480,19 +528,23 @@ async function submitAll() {
   const btn = $("submit-btn");
   const prog = $("progress");
   btn.disabled = true;
-  let errBox = document.querySelector("#cards + .error");
+  const errBox = document.querySelector("#cards + .error");
   if (errBox) errBox.remove();
   try {
     const rows = [];
-    for (const cat of CATEGORIES) {
-      const e = entries[cat.id];
+    const todo = [];
+    for (const cat of CATEGORIES)
+      for (const e of entries[cat.id])
+        if (isComplete(cat, e)) todo.push([cat, e]);
+    let n = 0;
+    for (const [cat, e] of todo) {
       let image_path = null;
       if (e.image) {
-        prog.textContent = `Lade Bild für „${cat.title}“ hoch …`;
+        n++;
+        prog.textContent = `Lade Bild ${n} hoch …`;
         image_path = await api.uploadImage(await dataUrlToBlob(e.image));
       }
       rows.push({
-        submitter: currentName,
         category: cat.id,
         question: e.question.trim(),
         answer: e.answer.trim(),
@@ -501,7 +553,7 @@ async function submitAll() {
       });
     }
     prog.textContent = "Reiche ein …";
-    await api.submit(rows);
+    await api.submit(currentName, rows);
     store.del(draftKey());
     $("done-name").textContent = currentName;
     show("done");
@@ -524,6 +576,8 @@ function show(step) {
 
 $("back-btn").addEventListener("click", () => { show("name"); loadNames(); });
 $("submit-btn").addEventListener("click", () => {
+  const half = CATEGORIES.some(c => categoryState(c).half);
+  if (half) return;
   if (confirm("Alles einreichen? Danach kannst du nichts mehr ändern.")) submitAll();
 });
 
